@@ -1,0 +1,157 @@
+# Copyright 2025 The HuggingFace Inc. team. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# ===========================================================================
+# Dockerfile for NVIDIA Jetson (AGX Orin / Orin Nano / Orin NX)
+# Target: JetPack 6.2.x  |  L4T R36.4–R36.5  |  CUDA 12.6  |  aarch64
+#
+# NVIDIA's pre-built Jetson CUDA PyTorch wheels are only available for
+# Python 3.10 (cp310).  The upstream lerobot project requires Python >=3.12,
+# so this Dockerfile patches the constraint at build time.
+# ===========================================================================
+#
+# ── Build ──────────────────────────────────────────────────────────────────
+#
+#   # Default (base dependencies only):
+#   docker build -f docker/Dockerfile.jetson -t lerobot-jetson .
+#
+#   # With robot extras (e.g. SO-100 with Feetech servos):
+#   docker build -f docker/Dockerfile.jetson \
+#       --build-arg LEROBOT_EXTRAS="feetech" \
+#       -t lerobot-jetson .
+#
+#   # Multiple extras:
+#   docker build -f docker/Dockerfile.jetson \
+#       --build-arg LEROBOT_EXTRAS="feetech,dynamixel,intelrealsense" \
+#       -t lerobot-jetson .
+#
+# ── Run ────────────────────────────────────────────────────────────────────
+#
+#   # Interactive shell with GPU access:
+#   docker run -it --rm --runtime nvidia --network host \
+#       lerobot-jetson
+#
+#   # With USB device access (motors, cameras, serial):
+#   docker run -it --rm --runtime nvidia --network host \
+#       --privileged \
+#       -v /dev:/dev \
+#       -v /tmp/.X11-unix:/tmp/.X11-unix \
+#       -e DISPLAY=$DISPLAY \
+#       lerobot-jetson
+#
+#   # Mount a host workspace for persistent data:
+#   docker run -it --rm --runtime nvidia --network host \
+#       --privileged -v /dev:/dev \
+#       -v $HOME/lerobot_data:/home/user_lerobot/data \
+#       lerobot-jetson
+#
+# ===========================================================================
+
+# ── Base image ─────────────────────────────────────────────────────────────
+# l4t-jetpack ships CUDA 12.6, cuDNN 9.x, TensorRT 10.x, VPI, and the
+# full JetPack SDK on Ubuntu 22.04 (aarch64).
+# r36.4.0 is forward-compatible with L4T R36.5 hosts (JetPack 6.2.2).
+ARG L4T_VERSION=r36.4.0
+FROM nvcr.io/nvidia/l4t-jetpack:${L4T_VERSION}
+
+# Python 3.10 is the system default on the l4t-jetpack Ubuntu 22.04 base
+# and is the only version for which NVIDIA ships Jetson CUDA wheels.
+ARG PYTHON_VERSION=3.10
+
+# NVIDIA Jetson AI Lab PyPI index for CUDA 12.6 aarch64 wheels
+ARG JETSON_PYPI=https://pypi.jetson-ai-lab.io/jp6/cu126
+
+# ── Environment ────────────────────────────────────────────────────────────
+ENV DEBIAN_FRONTEND=noninteractive \
+    MUJOCO_GL=egl \
+    PATH=/lerobot/.venv/bin:$PATH \
+    CUDA_HOME=/usr/local/cuda \
+    DEVICE=cuda \
+    LD_LIBRARY_PATH=/lerobot/.venv/lib/python3.10/site-packages/nvidia/cu12/lib:$LD_LIBRARY_PATH
+
+# ── System packages ───────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential git curl \
+        python${PYTHON_VERSION}-venv python${PYTHON_VERSION}-dev \
+        libglib2.0-0 libgl1-mesa-glx libegl1-mesa libegl1-mesa-dev \
+        ffmpeg libusb-1.0-0-dev speech-dispatcher libgeos-dev \
+        portaudio19-dev cmake pkg-config ninja-build libopenblas-dev \
+    && curl -LsSf https://astral.sh/uv/install.sh | sh \
+    && mv /root/.local/bin/uv /usr/local/bin/uv \
+    && useradd --create-home --shell /bin/bash user_lerobot \
+    && usermod -aG video,dialout user_lerobot \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# ── Working directory ──────────────────────────────────────────────────────
+WORKDIR /lerobot
+RUN chown -R user_lerobot:user_lerobot /lerobot
+
+USER user_lerobot
+
+ENV HOME=/home/user_lerobot \
+    HF_HOME=/home/user_lerobot/.cache/huggingface \
+    HF_LEROBOT_HOME=/home/user_lerobot/.cache/huggingface/lerobot \
+    TORCH_HOME=/home/user_lerobot/.cache/torch
+
+# ── Virtual environment ───────────────────────────────────────────────────
+RUN uv venv --python python${PYTHON_VERSION}
+
+# ── Pre-install PyTorch + torchvision from Jetson AI Lab ──────────────────
+# These are the ONLY CUDA-enabled aarch64 wheels available for Jetson.
+# torch 2.10.0  satisfies  torch>=2.2.1,<2.11.0
+# torchvision 0.25.0  satisfies  torchvision>=0.21.0,<0.26.0
+RUN uv pip install --no-cache \
+        --index-url ${JETSON_PYPI} \
+        --extra-index-url https://pypi.org/simple \
+        torch torchvision
+
+# ── Copy project metadata (for dependency caching) ────────────────────────
+COPY --chown=user_lerobot:user_lerobot setup.py pyproject.toml README.md MANIFEST.in ./
+COPY --chown=user_lerobot:user_lerobot src/ src/
+
+# Relax the Python version floor from >=3.12 to >=3.10 so the package
+# installs against the system Python that matches NVIDIA's wheel builds.
+RUN sed -i 's/requires-python = ">=3.12"/requires-python = ">=3.10"/' pyproject.toml
+
+# ── Install lerobot ───────────────────────────────────────────────────────
+# LEROBOT_EXTRAS: comma-separated list of optional dependency groups.
+# Common choices for Jetson robotics:
+#   feetech          – SO-100 / SO-101 Feetech servo bus
+#   dynamixel        – Dynamixel servos
+#   intelrealsense   – Intel RealSense cameras
+#   gamepad          – Xbox / gamepad teleoperation
+#   pi               – Pi policy
+#   smolvla          – SmolVLA policy
+ARG LEROBOT_EXTRAS=""
+
+RUN if [ -z "${LEROBOT_EXTRAS}" ]; then \
+        uv pip install --no-cache \
+            --extra-index-url ${JETSON_PYPI} \
+            "."; \
+    else \
+        uv pip install --no-cache \
+            --extra-index-url ${JETSON_PYPI} \
+            ".[${LEROBOT_EXTRAS}]"; \
+    fi
+
+# ── Web and Vision Dependencies ───────────────────────────────────────────
+RUN uv pip install --no-cache \
+        flask \
+        ultralytics
+
+# ── Copy remaining source ─────────────────────────────────────────────────
+COPY --chown=user_lerobot:user_lerobot . .
+RUN sed -i 's/requires-python = ">=3.12"/requires-python = ">=3.10"/' pyproject.toml
+
+CMD ["/bin/bash"]

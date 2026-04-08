@@ -72,6 +72,12 @@ def make_robot_from_config(config: RobotConfig) -> Robot:
         from tests.mocks.mock_robot import MockRobot
 
         return MockRobot(config)
+    elif config.type == "xlerobot_2wheels":
+        from .xlerobot_2wheels import XLerobot2Wheels
+        return XLerobot2Wheels(config)
+    elif config.type == "xlerobot_2wheels_client":
+        from .xlerobot_2wheels import XLerobot2WheelsClient
+        return XLerobot2WheelsClient(config)
     else:
         try:
             return cast(Robot, make_device_from_device_class(config))
