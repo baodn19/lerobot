@@ -17,3 +17,5 @@
 from .config import RobotConfig
 from .robot import Robot
 from .utils import make_robot_from_config
+from .xlerobot_2wheels import XLerobot2Wheels, XLerobot2WheelsConfig
+from .xlerobot_2wheels import XLerobot2WheelsClient, XLerobot2WheelsClientConfig
