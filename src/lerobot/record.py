@@ -493,6 +493,9 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
         
         policy_class = get_policy_class(cfg.policy.type)
         policy = policy_class.from_pretrained(cfg.policy.pretrained_path)
+
+        # Add this line for explicit confirmation:
+        logging.info(f"CONFIRMATION: Pre-trained policy loaded from {cfg.policy.pretrained_path}")
         
         policy.preprocessor = PolicyProcessorPipeline.from_pretrained(
             cfg.policy.pretrained_path, 
@@ -700,15 +703,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-# rm -rf /home/era-agx-orin/ERA_Lab/xlerobot/tasks/eval_pick_place_K_cup 2>/dev/null; find /home/era-agx-orin/ERA_Lab/lerobot/src/lerobot -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null; echo "cleaned"
-
-# /home/era-agx-orin/miniforge3/envs/yolov11/bin/python -m lerobot.record \
-#  --robot.type=xlerobot_2wheels \
-#  --robot.cameras="{cam0: {type: opencv, index_or_path: '/dev/video0', width: 640, height: 480, fps: 30, fourcc: 'MJPG'}, cam1: {type: opencv, index_or_path: '/dev/video2', width: 640, height: 480, fps: 30, fourcc: 'MJPG'}, cam2: {type: opencv, index_or_path: '/dev/video4', width: 640, height: 480, fps: 30, fourcc: 'MJPG'}}" \
-#  --dataset.repo_id=baodn19/eval_pick_place_K_cup \
-#  --dataset.single_task="Pick up the K-cup and place it in the carton box." \
-#  --display_data=false \
-#  --dataset.num_episodes=10 \
-#  --dataset.root=/home/era-agx-orin/ERA_Lab/xlerobot/tasks/eval_pick_place_K_cup \
-#  --policy.path=/home/era-agx-orin/ERA_Lab/xlerobot/tasks/train/last/pretrained_model
