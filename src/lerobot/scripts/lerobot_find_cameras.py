@@ -167,8 +167,8 @@ def create_camera_instance(cam_meta: dict[str, Any]) -> dict[str, Any] | None:
                 index_or_path=cam_id,
                 color_mode=ColorMode.RGB,
                 fourcc="MJPG",
-                width=640,  
-                height=480, 
+                width=1920,  
+                height=1080, 
                 fps=30      
             )
             instance = OpenCVCamera(cv_config)

@@ -16,7 +16,7 @@ import socket
 from pathlib import Path
 from typing import Optional
 
-XLEVR_PATH = "/home/era-agx-orin/ERA_Lab/xlerobot/XLeVR"
+XLEVR_PATH = "/home/era-agx-orin/ERA_Lab/XLeRobot/XLeVR"
 
 def setup_xlevr_environment():
     """Setup xlevr environment"""

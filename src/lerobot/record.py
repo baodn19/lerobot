@@ -417,6 +417,7 @@ def record_loop(
                 teleop.vr_event_handler.events['back_position'] = False
             events["back_position"] = False
             
+        print(f"Action: {action}")
         sent_action = robot.send_action(action)
 
         if dataset is not None:
@@ -495,7 +496,7 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
         policy = policy_class.from_pretrained(cfg.policy.pretrained_path)
 
         # Add this line for explicit confirmation:
-        logging.info(f"CONFIRMATION: Pre-trained policy loaded from {cfg.policy.pretrained_path}")
+        logging.info(f"CONFIRMATION: Pre-trained {cfg.policy.type} policy loaded from {cfg.policy.pretrained_path}")
         
         policy.preprocessor = PolicyProcessorPipeline.from_pretrained(
             cfg.policy.pretrained_path, 

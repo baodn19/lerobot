@@ -51,6 +51,9 @@ class RobotKinematics:
 
         # Initialize frame task for IK
         self.tip_frame = self.solver.add_frame_task(self.target_frame_name, np.eye(4))
+        
+        # Add custom regularization task
+        self.solver.add_regularization_task(1e-4)
 
     def forward_kinematics(self, joint_pos_deg: np.ndarray) -> np.ndarray:
         """
